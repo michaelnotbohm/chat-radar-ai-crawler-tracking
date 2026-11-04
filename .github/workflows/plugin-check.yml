@@ -1,0 +1,29 @@
+name: Plugin Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Lint PHP (7.4, minimum supported)
+        run: |
+          docker run --rm -v "$PWD":/app -w /app php:7.4-cli \
+            sh -c 'find . -name "*.php" -not -path "./.git/*" -print0 | xargs -0 -n1 php -l'
+
+      - name: Build distributable
+        run: bin/build-zip.sh
+
+      - name: Run Plugin Check on the built plugin
+        uses: wordpress/plugin-check-action@v1
+        with:
+          build-dir: dist/build/chat-radar-ai-crawler-tracking
