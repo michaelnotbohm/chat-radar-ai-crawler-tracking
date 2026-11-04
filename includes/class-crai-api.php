@@ -22,7 +22,7 @@ final class CRAI_API {
 	const STATUS_TRANSIENT = 'crai_status';
 	const STATUS_TTL       = 300;
 
-	const TEST_USER_AGENT = 'ChatRadar-Verify/1.0 (+plugin test)';
+	const TEST_USER_AGENT = 'CrawlerTracking-Verify/1.0 (+plugin test)';
 
 	/**
 	 * Documentation address (RFC 5737 TEST-NET-1) used as the client IP of the

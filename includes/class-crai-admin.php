@@ -239,7 +239,7 @@ final class CRAI_Admin {
 		$result = CRAI_API::send_test_event();
 
 		if ( $result['code'] > 0 && get_option( 'crai_db_version' ) === CRAI_Visits::DB_VERSION ) {
-			CRAI_Visits::insert( 'ChatRadar-Verify (test)', '/', 200, $result['ok'] );
+			CRAI_Visits::insert( CRAI_Bots::TEST_AGENT_NAME . ' (test)', '/', 200, $result['ok'] );
 		}
 
 		$status = CRAI_API::get_status( true );

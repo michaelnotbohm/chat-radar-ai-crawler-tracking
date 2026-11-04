@@ -21,10 +21,43 @@ final class CRAI_Bots {
 	const NEEDLE_PATTERN = '/^[a-z0-9._-]{3,64}$/';
 
 	/**
-	 * Needle for the service's own test agent; always matched so that the
-	 * dashboard's verification request is recorded.
+	 * Brand-neutral name recorded for the service's own test agent.
 	 */
-	const VERIFY_NEEDLE = 'chatradar-verify';
+	const TEST_AGENT_NAME = 'CrawlerTracking-Verify';
+
+	/**
+	 * Maximum number of test needles accepted from bots.json.
+	 */
+	const MAX_TEST_NEEDLES = 10;
+
+	/**
+	 * Needles of the service's own test agent. Always matched, whatever the
+	 * remote list says, so the dashboard's verification request is recorded.
+	 * bots.json may add more via "test_needles".
+	 *
+	 * @return string[]
+	 */
+	public static function default_test_needles() {
+		return array( 'crawlertracking-verify', 'chatradar-verify' );
+	}
+
+	/**
+	 * Active test needles: the defaults plus any validated remote ones.
+	 *
+	 * @return string[]
+	 */
+	public static function test_needles() {
+		$needles = self::default_test_needles();
+		$stored  = get_option( self::OPTION, array() );
+		if ( is_array( $stored ) && ! empty( $stored['test_needles'] ) && is_array( $stored['test_needles'] ) ) {
+			foreach ( $stored['test_needles'] as $needle ) {
+				if ( is_string( $needle ) && 1 === preg_match( self::NEEDLE_PATTERN, $needle ) && ! in_array( $needle, $needles, true ) ) {
+					$needles[] = $needle;
+				}
+			}
+		}
+		return $needles;
+	}
 
 	/**
 	 * Per-request cache.
@@ -118,12 +151,14 @@ final class CRAI_Bots {
 		}
 		$ua = strtolower( $user_agent );
 
-		if ( false !== strpos( $ua, self::VERIFY_NEEDLE ) ) {
-			return array(
-				'needle'   => self::VERIFY_NEEDLE,
-				'name'     => 'ChatRadar-Verify',
-				'category' => 'test',
-			);
+		foreach ( self::test_needles() as $needle ) {
+			if ( false !== strpos( $ua, $needle ) ) {
+				return array(
+					'needle'   => $needle,
+					'name'     => self::TEST_AGENT_NAME,
+					'category' => 'test',
+				);
+			}
 		}
 
 		foreach ( self::get() as $bot ) {
@@ -186,9 +221,24 @@ final class CRAI_Bots {
 			$version = substr( sanitize_text_field( $data['version'] ), 0, 40 );
 		}
 
+		// Optional "test_needles": invalid entries are dropped individually;
+		// the built-in test needles are matched regardless.
+		$test_needles = array();
+		if ( isset( $data['test_needles'] ) && is_array( $data['test_needles'] ) ) {
+			foreach ( $data['test_needles'] as $needle ) {
+				if ( count( $test_needles ) >= self::MAX_TEST_NEEDLES ) {
+					break;
+				}
+				if ( is_string( $needle ) && 1 === preg_match( self::NEEDLE_PATTERN, $needle ) && ! in_array( $needle, $test_needles, true ) ) {
+					$test_needles[] = $needle;
+				}
+			}
+		}
+
 		return array(
-			'version' => $version,
-			'bots'    => $bots,
+			'version'      => $version,
+			'bots'         => $bots,
+			'test_needles' => $test_needles,
 		);
 	}
 
