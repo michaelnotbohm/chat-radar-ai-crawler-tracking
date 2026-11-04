@@ -1,0 +1,158 @@
+/* Chat Radar — AI Crawler Tracking: settings page styles. */
+
+.crai-wrap {
+	max-width: 1200px;
+}
+
+.crai-intro {
+	font-size: 14px;
+	max-width: 760px;
+}
+
+.crai-requirement {
+	max-width: 760px;
+}
+
+.crai-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 20px;
+	margin-top: 16px;
+}
+
+@media (max-width: 1100px) {
+	.crai-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.crai-card {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	border-radius: 4px;
+	padding: 16px 20px;
+	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+}
+
+.crai-card h2 {
+	margin-top: 0;
+}
+
+.crai-notes {
+	margin-top: 20px;
+	max-width: 1158px;
+}
+
+.crai-notes h3 {
+	margin-bottom: 4px;
+}
+
+.crai-status-line {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.crai-pill {
+	display: inline-block;
+	border-radius: 999px;
+	padding: 3px 12px;
+	font-weight: 600;
+	font-size: 13px;
+	line-height: 1.6;
+	border: 1px solid transparent;
+}
+
+.crai-pill--ok {
+	background: #e7f6ed;
+	border-color: #68de7c;
+	color: #00631c;
+}
+
+.crai-pill--pending {
+	background: #fcf9e8;
+	border-color: #dba617;
+	color: #6e4f00;
+}
+
+.crai-pill--error {
+	background: #fcf0f1;
+	border-color: #f86368;
+	color: #8a2424;
+}
+
+.crai-pill--off {
+	background: #f0f0f1;
+	border-color: #c3c4c7;
+	color: #50575e;
+}
+
+.crai-meta {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 4px 16px;
+	margin: 8px 0 0;
+}
+
+.crai-meta dt {
+	color: #50575e;
+}
+
+.crai-meta dd {
+	margin: 0;
+}
+
+.crai-form .form-table th {
+	width: 120px;
+	padding-left: 0;
+}
+
+.crai-form .submit {
+	padding-top: 0;
+	margin-top: 0;
+}
+
+.crai-host {
+	font-size: 13px;
+}
+
+.crai-test {
+	border-top: 1px solid #f0f0f1;
+	padding-top: 12px;
+}
+
+.crai-test-result {
+	min-height: 1.5em;
+}
+
+.crai-test-result.is-ok {
+	color: #00631c;
+}
+
+.crai-test-result.is-error {
+	color: #8a2424;
+}
+
+.crai-remove {
+	margin-top: 8px;
+}
+
+.crai-dashboard {
+	margin-bottom: 0;
+}
+
+.crai-hits {
+	margin-top: 8px;
+}
+
+.crai-hits .crai-path code {
+	word-break: break-all;
+	background: transparent;
+	padding: 0;
+}
+
+.crai-version {
+	color: #646970;
+	font-size: 12px;
+	margin-bottom: 0;
+}
