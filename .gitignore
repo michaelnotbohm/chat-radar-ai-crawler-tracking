@@ -1,0 +1,7 @@
+/dist/
+/node_modules/
+.DS_Store
+*.log
+# The in-app download adds this beside the main file; it holds a secret key
+# and must never be committed or shipped in the wordpress.org zip.
+/crai-config.json
