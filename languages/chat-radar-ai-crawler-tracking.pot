@@ -1,0 +1,332 @@
+# Copyright (C) 2026 Chat Radar
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Chat Radar — AI Crawler Tracking 1.0.0\n"
+"Report-Msgid-Bugs-To: hello@chatradar.ai\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-11-04T20:07:40+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: chat-radar-ai-crawler-tracking\n"
+
+#. Plugin Name of the plugin
+#: chat-radar-ai-crawler-tracking.php
+msgid "Chat Radar — AI Crawler Tracking"
+msgstr ""
+
+#. Description of the plugin
+#: chat-radar-ai-crawler-tracking.php
+msgid "See which AI crawlers and AI assistants (ChatGPT, Claude, Perplexity, Gemini and others) visit your site, reported in your Chat Radar dashboard. Requires a Chat Radar or Dental Mentions account."
+msgstr ""
+
+#. Author of the plugin
+#: chat-radar-ai-crawler-tracking.php
+msgid "Chat Radar"
+msgstr ""
+
+#. Author URI of the plugin
+#: chat-radar-ai-crawler-tracking.php
+msgid "https://chatradar.ai"
+msgstr ""
+
+#. translators: 1: minimum PHP version, 2: minimum WordPress version.
+#: chat-radar-ai-crawler-tracking.php:75
+#, php-format
+msgid "Chat Radar — AI Crawler Tracking needs PHP %1$s or newer and WordPress %2$s or newer. The plugin is installed but inactive until the site is upgraded."
+msgstr ""
+
+#: includes/class-crai-admin.php:66
+#: includes/class-crai-admin.php:67
+msgid "AI Crawler Tracking"
+msgstr ""
+
+#: includes/class-crai-admin.php:85
+msgid "Settings"
+msgstr ""
+
+#: includes/class-crai-admin.php:112
+msgid "Sending test event…"
+msgstr ""
+
+#: includes/class-crai-admin.php:113
+msgid "The test could not be completed. Reload the page and try again."
+msgstr ""
+
+#: includes/class-crai-admin.php:114
+#: includes/class-crai-admin.php:534
+msgid "No crawler visits recorded yet."
+msgstr ""
+
+#: includes/class-crai-admin.php:115
+#: includes/class-crai-admin.php:543
+msgid "Yes"
+msgstr ""
+
+#: includes/class-crai-admin.php:116
+#: includes/class-crai-admin.php:543
+msgid "No"
+msgstr ""
+
+#: includes/class-crai-admin.php:150
+#: includes/class-crai-admin.php:162
+msgid "You do not have permission to change these settings."
+msgstr ""
+
+#: includes/class-crai-admin.php:173
+msgid "Settings saved. Your existing key was kept."
+msgstr ""
+
+#: includes/class-crai-admin.php:175
+msgid "Enter the ingest key from your dashboard."
+msgstr ""
+
+#: includes/class-crai-admin.php:179
+msgid "That does not look like an ingest key. Keys start with \"crt_\" followed by 43 letters, numbers, dashes or underscores."
+msgstr ""
+
+#: includes/class-crai-admin.php:197
+msgid "Key saved, but the service did not recognise it. Check that you copied the whole key."
+msgstr ""
+
+#: includes/class-crai-admin.php:200
+msgid "Key saved, but it is not set up for this site's hostname. Check the hostname in your dashboard."
+msgstr ""
+
+#: includes/class-crai-admin.php:203
+msgid "Key saved. Tracking is on. Use \"Send test event\" to confirm the connection."
+msgstr ""
+
+#: includes/class-crai-admin.php:214
+msgid "Key removed. Tracking is off and nothing more will be sent."
+msgstr ""
+
+#: includes/class-crai-admin.php:225
+msgid "Status refreshed."
+msgstr ""
+
+#: includes/class-crai-admin.php:235
+msgid "You do not have permission to do this."
+msgstr ""
+
+#: includes/class-crai-admin.php:276
+msgid "Connected"
+msgstr ""
+
+#: includes/class-crai-admin.php:281
+msgid "Waiting for first event"
+msgstr ""
+
+#: includes/class-crai-admin.php:286
+msgid "Error"
+msgstr ""
+
+#: includes/class-crai-admin.php:291
+msgid "Disabled in dashboard"
+msgstr ""
+
+#: includes/class-crai-admin.php:296
+msgid "Key not recognised"
+msgstr ""
+
+#: includes/class-crai-admin.php:301
+msgid "Hostname not covered by key"
+msgstr ""
+
+#: includes/class-crai-admin.php:306
+msgid "Status unavailable"
+msgstr ""
+
+#: includes/class-crai-admin.php:311
+msgid "Not connected"
+msgstr ""
+
+#. translators: %s: brand name, for example "Chat Radar".
+#: includes/class-crai-admin.php:378
+#, php-format
+msgid "%s — AI Crawler Tracking"
+msgstr ""
+
+#: includes/class-crai-admin.php:393
+msgid "Your key is pre-filled — click Save to start tracking."
+msgstr ""
+
+#: includes/class-crai-admin.php:394
+msgid "Nothing is sent until you save."
+msgstr ""
+
+#. translators: 1: hostname in the downloaded configuration, 2: this site's hostname.
+#: includes/class-crai-admin.php:403
+#, php-format
+msgid "This download was prepared for %1$s, but this site is %2$s. Tracking only works for hostnames set up in your dashboard."
+msgstr ""
+
+#. translators: %s: brand name.
+#: includes/class-crai-admin.php:419
+#, php-format
+msgid "Records visits from AI crawlers and AI assistants (such as ChatGPT, Claude, Perplexity and Gemini) and reports them in your %s dashboard."
+msgstr ""
+
+#: includes/class-crai-admin.php:426
+msgid "Requires a Chat Radar or Dental Mentions account."
+msgstr ""
+
+#: includes/class-crai-admin.php:427
+msgid "Copy your ingest key from the Crawler Tracking section of your dashboard settings. Tracking stays off, and nothing is sent anywhere, until you save a key."
+msgstr ""
+
+#: includes/class-crai-admin.php:432
+msgid "Connection"
+msgstr ""
+
+#: includes/class-crai-admin.php:437
+msgid "Refresh"
+msgstr ""
+
+#: includes/class-crai-admin.php:443
+msgid "Last crawler visit"
+msgstr ""
+
+#: includes/class-crai-admin.php:445
+msgid "Last test event"
+msgstr ""
+
+#: includes/class-crai-admin.php:456
+msgid "Ingest key"
+msgstr ""
+
+#. translators: %s: last four characters of the saved key.
+#: includes/class-crai-admin.php:474
+#, php-format
+msgid "A key ending in %s is saved. Paste a new key to replace it, or leave the field empty to keep it."
+msgstr ""
+
+#: includes/class-crai-admin.php:479
+msgid "Starts with crt_. Find it in your dashboard under Settings → Crawler Tracking → WordPress plugin."
+msgstr ""
+
+#: includes/class-crai-admin.php:486
+msgid "Hostname"
+msgstr ""
+
+#: includes/class-crai-admin.php:489
+msgid "Taken from your Site Address (home URL). It must match a hostname set up in your dashboard."
+msgstr ""
+
+#: includes/class-crai-admin.php:495
+msgid "Save"
+msgstr ""
+
+#: includes/class-crai-admin.php:501
+msgid "Send test event"
+msgstr ""
+
+#: includes/class-crai-admin.php:508
+msgid "Remove key and stop tracking"
+msgstr ""
+
+#: includes/class-crai-admin.php:514
+msgid "View in dashboard"
+msgstr ""
+
+#: includes/class-crai-admin.php:520
+msgid "Recent crawler visits on this site"
+msgstr ""
+
+#: includes/class-crai-admin.php:521
+msgid "The last 10 matched requests, stored locally for 30 days so you can see tracking working before your dashboard updates."
+msgstr ""
+
+#: includes/class-crai-admin.php:525
+msgid "Time"
+msgstr ""
+
+#: includes/class-crai-admin.php:526
+msgid "Crawler"
+msgstr ""
+
+#: includes/class-crai-admin.php:527
+msgid "Path"
+msgstr ""
+
+#: includes/class-crai-admin.php:528
+msgid "Status"
+msgstr ""
+
+#: includes/class-crai-admin.php:529
+msgid "Sent"
+msgstr ""
+
+#: includes/class-crai-admin.php:553
+msgid "Good to know"
+msgstr ""
+
+#: includes/class-crai-admin.php:554
+msgid "Page caching"
+msgstr ""
+
+#: includes/class-crai-admin.php:555
+msgid "Full-page caches such as WP Engine's page cache, LiteSpeed Cache or Cloudflare APO can serve pages without running PHP, so this plugin never sees those visits. If your test event works but crawler visits stay low, use the Cloudflare Logpush method in your dashboard instead."
+msgstr ""
+
+#. translators: 1: file path inside the plugin, 2: destination folder.
+#: includes/class-crai-admin.php:560
+#, php-format
+msgid "On hosts where other plugins end requests early, copy %1$s into %2$s. It loads the tracker before regular plugins and does nothing if this plugin is removed or deactivated."
+msgstr ""
+
+#: includes/class-crai-admin.php:566
+msgid "What is sent"
+msgstr ""
+
+#: includes/class-crai-admin.php:567
+msgid "Only for requests whose user agent matches a known AI crawler, and only after you save a key: the hostname, request path, user agent, time, response status and the crawler's IP address. Visits from people are never sent. Logged-in editors are never tracked."
+msgstr ""
+
+#. translators: %s: support email address.
+#: includes/class-crai-admin.php:572
+#, php-format
+msgid "Questions? Email %s."
+msgstr ""
+
+#. translators: 1: plugin version, 2: bot list version.
+#: includes/class-crai-admin.php:582
+#, php-format
+msgid "Plugin %1$s · crawler list %2$s"
+msgstr ""
+
+#: includes/class-crai-api.php:107
+msgid "Save your ingest key first."
+msgstr ""
+
+#: includes/class-crai-api.php:135
+msgid "Could not reach the tracking service. Check that your server can make outgoing HTTPS requests, then try again."
+msgstr ""
+
+#: includes/class-crai-api.php:142
+msgid "Test event received. Your dashboard will show the connection as verified shortly."
+msgstr ""
+
+#: includes/class-crai-api.php:145
+msgid "The service accepted the request but did not record it as a crawler visit. Please contact support."
+msgstr ""
+
+#: includes/class-crai-api.php:148
+msgid "The ingest key was rejected. Copy the key again from your dashboard and save it."
+msgstr ""
+
+#. translators: %s: site hostname.
+#: includes/class-crai-api.php:153
+#, php-format
+msgid "This key is not set up for %s. Add this hostname in your dashboard, or use the key issued for it."
+msgstr ""
+
+#. translators: %d: HTTP status code.
+#: includes/class-crai-api.php:160
+#, php-format
+msgid "The tracking service returned an unexpected response (HTTP %d). Please try again later."
+msgstr ""
