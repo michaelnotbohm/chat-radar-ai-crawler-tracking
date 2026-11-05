@@ -70,7 +70,7 @@ By default the plugin uses the connecting IP address (`REMOTE_ADDR`) and ignores
 
 = Does it work on multisite? =
 
-Yes. Each site has its own key, settings and local table.
+It has not been tested on multisite yet. It is built to keep each site's key, settings and local table separate, but activate it on one site first and use the Send test event button to check it.
 
 = How do I stop tracking? =
 
