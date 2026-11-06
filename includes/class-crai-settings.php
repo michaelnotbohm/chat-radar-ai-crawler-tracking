@@ -18,7 +18,7 @@ final class CRAI_Settings {
 	const OPTION_ENDPOINTS = 'crai_endpoints';
 	const OPTION_BRAND     = 'crai_brand';
 
-	const DEFAULT_INGEST_BASE = 'https://ingest.chatradar.ai';
+	const DEFAULT_INGEST_BASE = 'https://ingest.crawlertracking.com';
 	const DEFAULT_API_BASE    = 'https://business.chatradar.ai';
 
 	const DEFAULT_BRAND_NAME    = 'Chat Radar';

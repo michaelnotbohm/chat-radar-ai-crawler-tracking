@@ -93,13 +93,13 @@ This plugin connects to the Chat Radar service, operated by Chat Radar, to recor
 
 After a key is saved, the plugin makes exactly these requests:
 
-1. **Crawler visit events** — `POST https://ingest.chatradar.ai/plugin` (Dental Mentions accounts use `https://ingest.dentalmentions.com/plugin`)
+1. **Crawler visit events** — `POST https://ingest.crawlertracking.com/plugin`
    * When: only for a front-end request whose user agent matches a known AI crawler or AI assistant. Requests from ordinary browsers, logged-in editors, the admin area, the REST API, cron and static files are never sent.
    * What is sent: the site hostname, the request path (including the query string), the crawler's full user agent, the time of the request, the HTTP response status, and the IP address of the matched crawler request. Your ingest key is sent in a request header to identify your account.
    * Why: so the service can verify the crawler (by checking its IP address against the operator's published ranges) and add the visit to your crawler report.
 2. **Test event** — the same endpoint, only when an administrator clicks "Send test event". It sends the hostname, the path `/`, the brand-neutral user agent `CrawlerTracking-Verify/1.0 (+plugin test)`, a documentation-only IP address (192.0.2.1), the time and status 200, marked as a test.
-3. **Crawler list** — `GET https://ingest.chatradar.ai/bots.json` (Dental Mentions accounts use `https://ingest.dentalmentions.com/bots.json`), once a week (and once right after a key is saved). Nothing about your site or visitors is sent; the response is the current list of crawler user-agent patterns.
-4. **Connection status** — `GET https://business.chatradar.ai/api/crawler-tracking/plugin/status`, when an administrator opens or saves the settings page (cached for five minutes) or sends a test event. It sends the site hostname and your ingest key. The response contains the connection status, the times of the last test and last visit, the brand name, support email and dashboard link shown on the settings page, and the ingest host for your account, which the plugin saves and uses for the two requests above.
+3. **Crawler list** — `GET https://ingest.crawlertracking.com/bots.json`, once a week (and once right after a key is saved). Nothing about your site or visitors is sent; the response is the current list of crawler user-agent patterns.
+4. **Connection status** — `GET https://business.chatradar.ai/api/crawler-tracking/plugin/status`, when an administrator opens or saves the settings page (cached for five minutes) or sends a test event. It sends the site hostname and your ingest key. The response contains the connection status, the times of the last test and last visit, the brand name, support email and dashboard link shown on the settings page, and the ingest host, which the plugin saves and uses for the two requests above.
 
 Chat Radar Terms of Service: https://chatradar.ai/terms
 Chat Radar Privacy Policy: https://chatradar.ai/privacy

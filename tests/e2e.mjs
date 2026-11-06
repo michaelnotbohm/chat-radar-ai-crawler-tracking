@@ -256,7 +256,7 @@ const refreshStatus = () => wpEval('CRAI_API::get_status(true)');
 
 resetPluginState();
 setFlag('no-ingest-constant', true);
-check('default ingest host is ingest.chatradar.ai', endpoint() === 'https://ingest.chatradar.ai', endpoint());
+check('default ingest host is ingest.crawlertracking.com', endpoint() === 'https://ingest.crawlertracking.com', endpoint());
 
 await mockReset();
 wpEval(`CRAI_Settings::save_key(${JSON.stringify(KEY)})`);
