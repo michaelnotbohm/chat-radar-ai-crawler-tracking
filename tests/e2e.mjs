@@ -16,7 +16,8 @@
 // accept it. Admin requests use a session generated through WP-CLI.
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,7 +71,7 @@ const ADMIN_COOKIE = wpEval(
 
 // Clean slate: no key and nothing learned from the service.
 function resetPluginState() {
-	wpEval('foreach(array("crai_ingest_key","crai_brand","crai_endpoints","crai_bots") as $o){delete_option($o);} delete_transient("crai_status")');
+	wpEval('foreach(array("crai_ingest_key","crai_brand","crai_endpoints","crai_bots","crai_claim_state") as $o){delete_option($o);} delete_transient("crai_status"); delete_transient("crai_claim_backoff")');
 }
 setFlag('no-ingest-constant', false);
 setFlag('no-api-constant', false);
@@ -284,6 +285,214 @@ await hit('/', GPTBOT);
 posts = await pluginPosts();
 check('CRAI_INGEST_BASE constant still beats the saved host', endpoint() === MOCK && posts.length === 1 && posts[0].listener === 'http', `${endpoint()} ${posts.map((p) => p.listener).join(',')}`);
 
+// 13. Dashboard zip: claim token exchanged on activation.
+const PLUGIN = 'chat-radar-ai-crawler-tracking';
+const CONFIG = join(SITE_DIR, 'wp-content', 'plugins', PLUGIN, 'crai-config.json');
+const newToken = () => `crc_${randomBytes(32).toString('base64url')}`;
+const writeConfig = (claim_token, extra = {}) => writeFileSync(CONFIG, JSON.stringify({ hostname: 'localhost', claim_token, api_base: TLS_BASE, ingest_base: TLS_BASE, brand_name: 'Dental Mentions', ...extra }));
+const savedKey = () => wpEval('echo (string) get_option("crai_ingest_key")');
+const backoffSet = () => wpEval('echo get_transient("crai_claim_backoff") ? "yes" : "no"') === 'yes';
+const clearBackoff = () => wpEval('delete_transient("crai_claim_backoff")');
+const claims = async () => (await mockLog()).filter((e) => e.route === 'claim');
+async function pluginsPage() {
+	return (await admin('/wp-admin/plugins.php')).text();
+}
+async function pluginAction(action) {
+	const html = await pluginsPage();
+	const href = (html.match(new RegExp(`href="(plugins\\.php\\?action=${action}&amp;plugin=${PLUGIN}[^"]*)"`)) || [])[1];
+	if (!href) return null;
+	const res = await admin(`/wp-admin/${href.replaceAll('&amp;', '&')}`);
+	await res.text();
+	return res.headers.get('location') || '';
+}
+async function freshCase({ mock = {} } = {}) {
+	await pluginAction('deactivate');
+	resetPluginState();
+	rmSync(CONFIG, { force: true });
+	await mockReset();
+	await mockConfig({ brand_name: 'Dental Mentions', ...mock });
+}
+async function activateClean(label) {
+	const location = await pluginAction('activate');
+	check(`${label}: activation completes without output or error`, !!location && location.includes('activate=true'), location || 'no link');
+}
+function claimNonce(html) {
+	const form = (html.match(/name="action" value="crai_claim_retry"[\s\S]*?<\/form>/) || [])[0] || '';
+	return (form.match(/name="_wpnonce" value="([a-f0-9]+)"/) || [])[1] || '';
+}
+const postClaimRetry = (nonce, cookie = ADMIN_COOKIE) => fetch(`${SITE}/wp-admin/admin-post.php`, {
+	method: 'POST',
+	redirect: 'manual',
+	headers: { Cookie: cookie, 'User-Agent': BROWSER, 'Content-Type': 'application/x-www-form-urlencoded' },
+	body: new URLSearchParams({ action: 'crai_claim_retry', _wpnonce: nonce }).toString(),
+});
+
+// Success path.
+await freshCase({ mock: { claim_ingest_base: TLS_BASE } });
+let token = newToken();
+writeConfig(token);
+await activateClean('success');
+let claimLog = await claims();
+check('success: exactly one claim sent, to the constant base', claimLog.length === 1 && claimLog[0].listener === 'http', claimLog.map((c) => c.listener).join(','));
+check('success: claim body is the token and the lowercase host', claimLog[0]?.body?.claim_token === token && claimLog[0]?.body?.host === 'localhost' && Object.keys(claimLog[0]?.body || {}).length === 2);
+check('success: key from the response is saved', savedKey() === KEY);
+const keyAutoload = wpEval('global $wpdb; echo $wpdb->get_var("SELECT autoload FROM {$wpdb->options} WHERE option_name=\'crai_ingest_key\'")');
+check('success: key is not autoloaded', ['off', 'no'].includes(keyAutoload), keyAutoload);
+check('success: config file deleted', !existsSync(CONFIG));
+check('success: returned ingest_base saved', savedIngest() === TLS_BASE, savedIngest());
+let notice = await pluginsPage();
+check('success: Connected notice names the brand', notice.includes('Connected to Dental Mentions'));
+check('success: Connected notice shows once', !(await pluginsPage()).includes('Connected to Dental Mentions'));
+await mockReset();
+await mockConfig({ brand_name: 'Dental Mentions' });
+await hit('/', GPTBOT);
+posts = await pluginPosts();
+check('success: crawler hit is sent with the returned key', posts.length === 1 && posts[0].key_ok, `${posts.length} posts`);
+page = await settingsHtml();
+check('success: settings page shows the brand', page.html.includes('Dental Mentions — AI Crawler Tracking'));
+check('success: no token or full key in the page', !page.html.includes(token) && !page.html.includes(KEY));
+
+// Single use: the same token again gets 410.
+await pluginAction('deactivate');
+resetPluginState();
+await mockReset();
+writeConfig(token);
+await activateClean('single-use');
+claimLog = await claims();
+check('single-use: second activation is sent and refused', claimLog.length === 1);
+check('single-use: file deleted, no key', !existsSync(CONFIG) && savedKey() === '');
+notice = await pluginsPage();
+check('single-use: notice says to download a new zip or paste a key', notice.includes('already been used or has expired') && notice.includes('paste an ingest key'));
+
+// 400 invalid claim.
+await freshCase();
+writeConfig(`crc_invalid${'x'.repeat(36)}`);
+await activateClean('invalid claim');
+check('invalid claim: file deleted, no key', !existsSync(CONFIG) && savedKey() === '' && (await claims()).length === 1);
+check('invalid claim: notice shown', (await pluginsPage()).includes('already been used or has expired'));
+
+// Wrong host: file kept, no retry, a pasted key clears it.
+await freshCase({ mock: { claim_host: 'other.example' } });
+token = newToken();
+writeConfig(token, { hostname: 'other.example' });
+await activateClean('wrong host');
+check('wrong host: file kept, no key', existsSync(CONFIG) && savedKey() === '');
+notice = await pluginsPage();
+check('wrong host: notice says the zip was made for another site', notice.includes('made for another site') && notice.includes('other.example'));
+check('wrong host: no automatic retry', (await claims()).length === 1 && !backoffSet());
+page = await settingsHtml();
+check('wrong host: key field is not pre-filled', !page.html.includes(token) && /id="crai_ingest_key"[\s\S]*?value=""/.test(page.html));
+const saveForm = new URLSearchParams({
+	action: 'crai_save_settings',
+	_wpnonce: (page.html.match(/name="action" value="crai_save_settings"[\s\S]*?name="_wpnonce" value="([a-f0-9]+)"/) || [])[1] || '',
+	crai_ingest_key: KEY,
+});
+await (await admin('/wp-admin/admin-post.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: saveForm.toString() })).text();
+check('wrong host: pasting a key saves it and removes the file', savedKey() === KEY && !existsSync(CONFIG));
+check('wrong host: no more notice after the key is saved', !(await pluginsPage()).includes('made for another site'));
+
+// Network failure, then 5xx: file kept, backoff holds, Retry works.
+await freshCase({ mock: { claim_mode: 'drop' } });
+token = newToken();
+writeConfig(token);
+await activateClean('network failure');
+check('network failure: file kept, no key, backoff set', existsSync(CONFIG) && savedKey() === '' && backoffSet());
+notice = await pluginsPage();
+check('network failure: notice has a Retry button with a nonce', notice.includes('could not reach Dental Mentions') && claimNonce(notice) !== '');
+await pluginsPage();
+await settingsHtml();
+check('network failure: backoff stops retries on page loads', (await claims()).length === 1, `${(await claims()).length} claims`);
+await hit('/', BROWSER);
+await hit('/', GPTBOT);
+check('network failure: front-end requests never claim or send', (await claims()).length === 1 && (await pluginPosts()).length === 0);
+
+await mockConfig({ claim_mode: '500' });
+clearBackoff();
+await pluginsPage();
+check('5xx: admin_init retries once the backoff has passed', (await claims()).length === 2);
+check('5xx: file kept, no key, backoff set again', existsSync(CONFIG) && savedKey() === '' && backoffSet());
+await pluginsPage();
+check('5xx: backoff holds again', (await claims()).length === 2);
+
+await mockConfig({ claim_mode: 'ok' });
+const badRetry = await postClaimRetry('bad');
+check('Retry rejects a bad nonce', badRetry.status === 403, `HTTP ${badRetry.status}`);
+wpEval('if(!get_user_by("login","crai_sub")){wp_insert_user(array("user_login"=>"crai_sub","user_pass"=>wp_generate_password(),"user_email"=>"sub@example.test","role"=>"subscriber"));}');
+const subCookie = wpEval('$u=get_user_by("login","crai_sub"); $e=time()+3600; echo AUTH_COOKIE."=".wp_generate_auth_cookie($u->ID,$e,"auth")."; ".LOGGED_IN_COOKIE."=".wp_generate_auth_cookie($u->ID,$e,"logged_in")');
+const subRetry = await postClaimRetry('bad', subCookie);
+check('Retry requires manage_options', subRetry.status === 403 && (await subRetry.text()).includes('do not have permission'), `HTTP ${subRetry.status}`);
+check('rejected Retry requests send nothing', (await claims()).length === 2);
+notice = await pluginsPage();
+const retryRes = await postClaimRetry(claimNonce(notice));
+check('Retry button redirects to settings', retryRes.status === 302, `HTTP ${retryRes.status}`);
+check('Retry succeeds despite the backoff: key saved, file deleted', savedKey() === KEY && !existsSync(CONFIG) && (await claims()).length === 3);
+
+// Automatic retry succeeds.
+await freshCase({ mock: { claim_mode: 'drop' } });
+writeConfig(newToken());
+await activateClean('auto retry');
+await mockConfig({ claim_mode: 'ok' });
+clearBackoff();
+await pluginsPage();
+check('auto retry: a later admin_init connects the site', savedKey() === KEY && !existsSync(CONFIG) && (await claims()).length === 2);
+
+// A key already saved: the file goes, no call.
+await freshCase();
+wpEval(`update_option("crai_ingest_key", ${JSON.stringify(KEY)}, false)`);
+writeConfig(newToken());
+await activateClean('key saved');
+check('key saved: activation deletes the file without a claim', !existsSync(CONFIG) && (await claims()).length === 0);
+writeConfig(newToken());
+await pluginsPage();
+check('key saved: an admin page load also deletes the file without a claim', !existsSync(CONFIG) && (await claims()).length === 0);
+
+// Plugin already active, zip files replaced: nothing happens until a click.
+await freshCase();
+await pluginAction('activate');
+writeConfig(newToken());
+notice = await pluginsPage();
+check('no activation: a page load does not claim', (await claims()).length === 0 && savedKey() === '');
+check('no activation: Connect button offered', notice.includes('not connected yet') && claimNonce(notice) !== '');
+await postClaimRetry(claimNonce(notice));
+check('no activation: Connect claims and saves the key', savedKey() === KEY && (await claims()).length === 1);
+
+// Files that must be rejected before any request.
+for (const [label, write] of [
+	['legacy file with a key', () => writeFileSync(CONFIG, JSON.stringify({ hostname: 'localhost', ingest_key: KEY, api_base: TLS_BASE }))],
+	['malformed token', () => writeConfig('crc_short')],
+	['file of 4KB or more', () => writeConfig(newToken(), { padding: 'x'.repeat(4096) })],
+	['http ingest_base', () => writeConfig(newToken(), { ingest_base: 'http://localhost:8899' })],
+]) {
+	await freshCase();
+	write();
+	await activateClean(label);
+	check(`rejected: ${label} sends no claim and saves no key`, (await claims()).length === 0 && savedKey() === '');
+}
+
+// Without the constant: the file's https base is used, an http base is not.
+setFlag('no-api-constant', true);
+await freshCase();
+writeConfig(newToken(), { api_base: 'http://localhost:8899' });
+await activateClean('http api_base');
+check('http api_base without the constant: no claim, no key', (await claims()).length === 0 && savedKey() === '');
+
+await freshCase({ mock: { claim_ingest_base: TLS_BASE } });
+setFlag('no-ingest-constant', true);
+writeConfig(newToken(), { ingest_base: 'https://ingest.example.test' });
+await activateClean('https api_base');
+claimLog = await claims();
+check('https api_base without the constant: claim goes to the file base', claimLog.length === 1 && claimLog[0].listener === 'tls', claimLog.map((c) => c.listener).join(',') || 'none');
+check('claim response ingest_base beats the file', savedKey() === KEY && savedIngest() === TLS_BASE, savedIngest());
+await mockReset();
+await hit('/', GPTBOT);
+posts = await pluginPosts();
+check('event goes to the host the claim returned', posts.length === 1 && posts[0].listener === 'tls' && posts[0].key_ok);
+
+// Leave the site clean.
+await freshCase();
+setFlag('no-api-constant', false);
+setFlag('no-ingest-constant', false);
+await pluginAction('activate');
 resetPluginState();
 await mockReset();
 rmSync(MU_FIXTURE, { force: true });

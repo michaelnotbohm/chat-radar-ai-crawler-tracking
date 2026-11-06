@@ -28,7 +28,8 @@ final class CRAI_Settings {
 	const CONFIG_FILE     = 'crai-config.json';
 	const CONFIG_MAX_SIZE = 4096;
 
-	const KEY_PATTERN = '/^crt_[A-Za-z0-9_-]{43}$/';
+	const KEY_PATTERN   = '/^crt_[A-Za-z0-9_-]{43}$/';
+	const TOKEN_PATTERN = '/^crc_[A-Za-z0-9_-]{43}$/';
 
 	/**
 	 * Per-request cache of the parsed config file (null = not read yet).
@@ -257,7 +258,8 @@ final class CRAI_Settings {
 
 	/**
 	 * Read and strictly validate crai-config.json (present only in the zip
-	 * downloaded from the Chat Radar app). Invalid files are ignored.
+	 * downloaded from the dashboard). It holds a single-use claim token, never
+	 * a key. Invalid files are ignored.
 	 *
 	 * @return array|false Validated config or false.
 	 */
@@ -285,13 +287,13 @@ final class CRAI_Settings {
 			return false;
 		}
 
-		$key = isset( $data['ingest_key'] ) && is_string( $data['ingest_key'] ) ? $data['ingest_key'] : '';
-		if ( ! self::is_valid_key( $key ) ) {
+		$token = isset( $data['claim_token'] ) && is_string( $data['claim_token'] ) ? $data['claim_token'] : '';
+		if ( 1 !== preg_match( self::TOKEN_PATTERN, $token ) ) {
 			return false;
 		}
 
 		$config = array(
-			'ingest_key'  => $key,
+			'claim_token' => $token,
 			'hostname'    => '',
 			'api_base'    => '',
 			'ingest_base' => '',
@@ -325,8 +327,8 @@ final class CRAI_Settings {
 	}
 
 	/**
-	 * Delete the config file once its key has been saved, so the key does not
-	 * stay readable in the public plugin folder.
+	 * Delete the config file once it is no longer needed, so the claim token
+	 * does not stay readable in the public plugin folder.
 	 *
 	 * @return void
 	 */

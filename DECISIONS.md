@@ -69,7 +69,8 @@ where the brief or the API contract left a choice open. Not shipped in the zip.
 ## Storage
 
 - Options (all autoload off): `crai_ingest_key`, `crai_bots`, `crai_brand`,
-  `crai_endpoints`, `crai_db_version`. Transient `crai_status` (5 min).
+  `crai_endpoints`, `crai_db_version`, `crai_claim_state`. Transients
+  `crai_status` (5 min) and `crai_claim_backoff`.
   One-shot admin notices: transient `crai_notice_<user_id>` (1 min).
 - **Per-request cost** on the front end: one option read for the key (non-
   autoloaded, per the contract); the bot list is read only when a key exists
@@ -81,25 +82,58 @@ where the brief or the API contract left a choice open. Not shipped in the zip.
 - `sent` = the HTTP API accepted the request without a `WP_Error`. With a
   fire-and-forget call the plugin cannot know the Worker's response.
 
-## Config file (`crai-config.json`, in-app zip only)
+## Dashboard zip: claim token (`crai-config.json`, in-app zip only)
 
-- Pre-fills the form; nothing is sent until Save (verified in e2e: zero mock
-  requests while the pre-filled page is open and a GPTBot hit arrives).
-- **Deleted on Save** (`wp_delete_file`), because a file in the plugin folder
-  is web-readable (`/wp-content/plugins/chat-radar-ai-crawler-tracking/crai-config.json`)
-  and holds the ingest key. Its `api_base`/`ingest_base` are copied to the
-  `crai_endpoints` option at Save so a later plugin update (which replaces the
-  folder) keeps them. **Residual risk:** between upload and Save the key is
-  publicly readable. Impact is limited (it can only post events for the
-  hostnames the key covers), but the app could switch to a PHP-wrapped config
-  (`crai-config.php` returning an array behind `ABSPATH`) in a later contract
-  version. Not done here because the contract fixes the JSON name.
-- Validation: size 1..4095 bytes, valid JSON object, key matches
-  `^crt_[A-Za-z0-9_-]{43}$`, `api_base`/`ingest_base` (if present) must be https
-  with no credentials/query/fragment, otherwise the whole file is ignored.
-- Endpoint precedence: wp-config constant > saved `crai_endpoints` > config
-  file > default. Constants may use http (local testing); everything else
-  must be https.
+Contract change: the pre-filled key and all pre-fill UI are gone. The file now
+holds a single-use `crc_` claim token and never a key.
+
+- **Activation is the opt-in for a dashboard zip.** On activation, with the file
+  present and no key saved, the plugin POSTs `{claim_token, host}` to
+  `{api_base}/api/crawler-tracking/plugin/claim` (blocking, 5 s, no redirects).
+  A plugin-directory install has no file and still sends nothing until a key is
+  saved. The readme says both plainly.
+- **Results:** 200 saves the key, endpoints and brand, then deletes the file.
+  403 keeps the file and shows that the zip was made for another site. 410 or
+  400 deletes the file and asks for a new zip or a pasted key. A network failure,
+  5xx or any other response keeps the file and retries.
+- **Retry:** `admin_init`, for `manage_options` users only, never on AJAX or
+  admin-post. Backoff transient `crai_claim_backoff` starts at 5 minutes and
+  doubles per attempt, capped at 6 hours. It is set before the call, so a
+  parallel admin request cannot send the token twice. The Retry button ignores
+  the backoff because it is an explicit admin action. Nothing ever loops.
+- **A claim is never started by a page load.** `admin_init` only retries a
+  claim that activation started. If the file appears without an activation (a
+  zip uploaded over an already active plugin does not fire the activation hook),
+  the notice offers a Connect button instead, which keeps the opt-in explicit.
+  This case is not in the contract; it uses the Retry handler.
+- **Key already saved:** the file is deleted with no call, on activation and on
+  the next admin page load.
+- **Base URL:** the `CRAI_API_BASE` constant wins and may be http for local
+  testing. Otherwise the claim uses the file's `api_base`, or the default, and
+  must be https. Saved endpoints are deliberately skipped here, because a stale
+  value must not receive a token.
+- **Response wins over the file:** the file's bases are saved first, then the
+  response's `ingest_base` overrides. If the response has no `brand_name`, the
+  file's is used.
+- **Validation:** size 1..4095 bytes, valid JSON object, token matches
+  `^crc_[A-Za-z0-9_-]{43}$`, `api_base`/`ingest_base` (if present) must be https
+  with no credentials, query or fragment. Otherwise the whole file is ignored:
+  no claim, no notice, and it stays until a key is saved or the plugin is
+  deleted. A legacy file with `ingest_key` fails this check.
+- **Notices** appear only on the Plugins screen and this plugin's page. Connected
+  and "used or expired" show once; the other two last while the file exists.
+- **Residual risk: the claim token is still web-readable** at
+  `/wp-content/plugins/chat-radar-ai-crawler-tracking/crai-config.json` between
+  upload and activation, because the file sits in a public folder and the
+  contract fixes the JSON name. It is single-use and the service checks the
+  host, so a leaked token cannot be claimed for another site, and once used it
+  is worthless. A file kept after 403 or a network failure stays readable until
+  it is used, replaced or the plugin is deleted.
+- **Multisite:** network activation runs the activation hook once, for the main
+  site's hostname. Not tested.
+- **Endpoint precedence** for everything except the claim: wp-config constant >
+  saved `crai_endpoints` > config file > default.
+- Saving a key by hand also deletes the file and clears the claim state.
 
 ## Admin
 
@@ -145,6 +179,8 @@ where the brief or the API contract left a choice open. Not shipped in the zip.
 
 ## Open items for Michael
 
+- Listing screenshots predate the settings-page wording change and show the
+  test site's name and user. Reshoot before submission.
 - `Contributors: chatradar` in readme.txt is a placeholder for the
   wordpress.org username.
 - No `Plugin URI` header (it must differ from Author URI and no plugin page

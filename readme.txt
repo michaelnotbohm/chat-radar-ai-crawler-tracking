@@ -27,7 +27,7 @@ What it does not do:
 * It does not track people. Requests from ordinary browsers are ignored and nothing about them leaves your site.
 * It does not track logged-in editors or administrators.
 * It does not add scripts, cookies or anything else to your front-end pages.
-* It does not send anything until you save an ingest key.
+* A copy installed from the plugin directory sends nothing until you save an ingest key. A zip downloaded from your dashboard connects itself when you activate it.
 
 = An account is required =
 
@@ -40,13 +40,13 @@ This plugin is the WordPress connector for the Chat Radar service. You need a Ch
 3. In WordPress, go to Settings → AI Crawler Tracking, paste the key and click Save.
 4. Click "Send test event". The status changes to Connected once the service has received it.
 
-If you downloaded the plugin from your dashboard, the key is already filled in on the settings page. Nothing is sent until you click Save.
+If you downloaded the zip from your dashboard, you can skip steps 2 and 3: activating that zip connects this site to your account and starts tracking. Activating it is your opt-in.
 
 == Frequently Asked Questions ==
 
 = Do I need an account? =
 
-Yes. The plugin reports to your Chat Radar or Dental Mentions account and needs the ingest key from your dashboard. It does nothing until a key is saved.
+Yes. The plugin reports to your Chat Radar or Dental Mentions account and needs the ingest key from your dashboard. A copy from the plugin directory does nothing until a key is saved. A zip downloaded from your dashboard fetches its key when you activate it.
 
 = Which crawlers are recognised? =
 
@@ -82,7 +82,14 @@ Email hello@chatradar.ai or use the help options in your dashboard. The WordPres
 
 == External services ==
 
-This plugin connects to the Chat Radar service, operated by Chat Radar, to record AI crawler visits in your account. It makes no remote requests of any kind until an administrator saves an ingest key on the settings page. It loads no remote scripts, styles, fonts or images, and includes no analytics or tracking of people.
+This plugin connects to the Chat Radar service, operated by Chat Radar, to record AI crawler visits in your account. Installed from the plugin directory, it makes no remote requests of any kind until an administrator saves an ingest key on the settings page. A zip downloaded from your dashboard is different: activating it is the opt-in, so it connects and starts tracking on activation (see Connecting a dashboard zip, below). It loads no remote scripts, styles, fonts or images, and includes no analytics or tracking of people.
+
+**Connecting a dashboard zip** — `POST https://business.chatradar.ai/api/crawler-tracking/plugin/claim` (Dental Mentions accounts use the host set in their zip)
+
+* When: once, on activation of a zip downloaded from your dashboard. If the service cannot be reached, it is retried later with a delay of at least five minutes, or when an administrator clicks Retry. Copies from the plugin directory never make this request.
+* What is sent: the single-use claim token from the zip and the site hostname.
+* What comes back: the ingest key for this site, the ingest host for your account, and the brand name, support email and dashboard link shown on the settings page.
+* Why: so the zip never has to contain your key. The file holding the token is deleted once it has been used.
 
 After a key is saved, the plugin makes exactly these requests:
 

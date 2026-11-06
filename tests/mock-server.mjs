@@ -19,6 +19,7 @@
 //   GET  /bots.json                               bot list
 //   POST /plugin                                  event (401 bad key, 403 other host)
 //   GET  /api/crawler-tracking/plugin/status      status (pending until a test event)
+//   POST /api/crawler-tracking/plugin/claim       claim token -> key, single use
 //   GET  /__log                                   everything received so far
 //   POST /__reset                                 clear log, state and config
 //   POST /__config                                set config, e.g. {"ingest_base":"https://localhost:8900"}
@@ -34,7 +35,17 @@ const logFile = process.env.MOCK_LOG || '';
 const brandName = process.env.MOCK_BRAND || 'Chat Radar';
 const tlsPort = Number(process.env.MOCK_TLS_PORT || 8900);
 
-const defaultConfig = () => ({ ingest_base: null, brand_name: brandName, status: null });
+const defaultConfig = () => ({
+	ingest_base: null,
+	brand_name: brandName,
+	status: null,
+	claim_mode: 'ok', // ok | 500 | drop (connection reset)
+	claim_host: coveredHost,
+	claim_ingest_base: null,
+});
+
+// Survives /__reset on purpose: a claim token stays used.
+const usedTokens = new Set();
 
 let received = [];
 let lastTestAt = null;
@@ -137,6 +148,43 @@ const handler = (listener) => (req, res) => {
 				support_email: 'hello@chatradar.ai',
 				dashboard_url: 'https://business.chatradar.ai/dashboard/settings?tab=crawler-tracking',
 				...(config.ingest_base ? { ingest_base: config.ingest_base } : {}),
+			});
+		}
+
+		if (req.method === 'POST' && url.pathname === '/api/crawler-tracking/plugin/claim') {
+			let body = {};
+			try {
+				body = JSON.parse(raw);
+			} catch {
+				body = {};
+			}
+			record({ route: 'claim', listener, method: 'POST', content_type: req.headers['content-type'] || '', body });
+			if (config.claim_mode === 'drop') {
+				return req.socket.destroy();
+			}
+			if (config.claim_mode === '500') {
+				return send(res, 500, { ok: false, error: 'server_error' });
+			}
+			const token = String(body.claim_token || '');
+			if (!/^crc_[A-Za-z0-9_-]{43}$/.test(token) || token.startsWith('crc_invalid')) {
+				return send(res, 400, { ok: false, error: 'invalid_claim' });
+			}
+			if (usedTokens.has(token)) {
+				return send(res, 410, { ok: false, error: 'claim_used_or_expired' });
+			}
+			if (String(body.host || '') !== config.claim_host) {
+				return send(res, 403, { ok: false, error: 'host_not_covered' });
+			}
+			usedTokens.add(token);
+			return send(res, 200, {
+				ok: true,
+				ingest_key: validKey,
+				hostname: config.claim_host,
+				brand_name: config.brand_name,
+				brand_url: 'https://chatradar.ai',
+				support_email: 'hello@chatradar.ai',
+				dashboard_url: 'https://business.chatradar.ai/dashboard/settings?tab=crawler-tracking',
+				...(config.claim_ingest_base ? { ingest_base: config.claim_ingest_base } : {}),
 			});
 		}
 

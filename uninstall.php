@@ -18,11 +18,12 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 function crai_uninstall_site() {
 	global $wpdb;
 
-	foreach ( array( 'crai_ingest_key', 'crai_bots', 'crai_brand', 'crai_endpoints', 'crai_db_version' ) as $crai_option ) {
+	foreach ( array( 'crai_ingest_key', 'crai_bots', 'crai_brand', 'crai_endpoints', 'crai_db_version', 'crai_claim_state' ) as $crai_option ) {
 		delete_option( $crai_option );
 	}
 
 	delete_transient( 'crai_status' );
+	delete_transient( 'crai_claim_backoff' );
 
 	// One-shot admin notices are stored per user as crai_notice_{user_id}.
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cleanup of short-lived plugin transients; no API lists transients by prefix.
@@ -59,8 +60,8 @@ if ( is_multisite() ) {
 	crai_uninstall_site();
 }
 
-// The in-app download may include crai-config.json, which holds the ingest
-// key. Remove it explicitly in case the plugin folder is not fully deleted.
+// The in-app download may include crai-config.json, which holds a claim
+// token. Remove it explicitly in case the plugin folder is not fully deleted.
 $crai_config_file = plugin_dir_path( __FILE__ ) . 'crai-config.json';
 if ( file_exists( $crai_config_file ) ) {
 	wp_delete_file( $crai_config_file );

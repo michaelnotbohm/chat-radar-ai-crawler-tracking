@@ -13,6 +13,7 @@ require_once CRAI_DIR . 'includes/class-crai-settings.php';
 require_once CRAI_DIR . 'includes/class-crai-bots.php';
 require_once CRAI_DIR . 'includes/class-crai-visits.php';
 require_once CRAI_DIR . 'includes/class-crai-api.php';
+require_once CRAI_DIR . 'includes/class-crai-claim.php';
 require_once CRAI_DIR . 'includes/class-crai-tracker.php';
 
 /**
@@ -58,6 +59,7 @@ final class CRAI_Plugin {
 			require_once CRAI_DIR . 'includes/class-crai-admin.php';
 			CRAI_Admin::register();
 			add_action( 'admin_init', array( __CLASS__, 'maybe_upgrade' ) );
+			add_action( 'admin_init', array( 'CRAI_Claim', 'admin_tick' ) );
 		}
 	}
 
@@ -73,14 +75,17 @@ final class CRAI_Plugin {
 	}
 
 	/**
-	 * Activation: create the local table and schedule cron events.
-	 * Nothing is transmitted on activation.
+	 * Activation: create the local table and schedule cron events. A plugin
+	 * directory install transmits nothing here. A zip downloaded from the
+	 * dashboard contains a claim token, and activating it is the opt-in: the
+	 * token is exchanged for the site's key (see CRAI_Claim).
 	 *
 	 * @return void
 	 */
 	public static function activate() {
 		CRAI_Visits::install();
 		self::schedule_events();
+		CRAI_Claim::on_activation();
 	}
 
 	/**
@@ -92,6 +97,7 @@ final class CRAI_Plugin {
 	public static function deactivate() {
 		wp_clear_scheduled_hook( self::CRON_REFRESH_BOTS );
 		wp_clear_scheduled_hook( self::CRON_PRUNE );
+		CRAI_Claim::clear_state();
 	}
 
 	/**

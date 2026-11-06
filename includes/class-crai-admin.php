@@ -22,6 +22,7 @@ final class CRAI_Admin {
 	const ACTION_REMOVE  = 'crai_remove_key';
 	const ACTION_REFRESH = 'crai_refresh_status';
 	const ACTION_TEST    = 'crai_send_test';
+	const ACTION_CLAIM   = 'crai_claim_retry';
 
 	const NOTICE_TRANSIENT_PREFIX = 'crai_notice_';
 
@@ -43,6 +44,8 @@ final class CRAI_Admin {
 		add_action( 'admin_post_' . self::ACTION_SAVE, array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_' . self::ACTION_REMOVE, array( __CLASS__, 'handle_remove' ) );
 		add_action( 'admin_post_' . self::ACTION_REFRESH, array( __CLASS__, 'handle_refresh' ) );
+		add_action( 'admin_post_' . self::ACTION_CLAIM, array( __CLASS__, 'handle_claim_retry' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'claim_notice' ) );
 		add_action( 'wp_ajax_' . self::ACTION_TEST, array( __CLASS__, 'ajax_send_test' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( CRAI_FILE ), array( __CLASS__, 'action_links' ) );
 	}
@@ -182,6 +185,7 @@ final class CRAI_Admin {
 		CRAI_Settings::save_key( $key );
 		CRAI_Settings::persist_config_endpoints();
 		CRAI_Settings::consume_config();
+		CRAI_Claim::clear_state();
 
 		// Make sure the local table and cron events exist, then fetch the
 		// current bot list once and refresh the status.
@@ -223,6 +227,114 @@ final class CRAI_Admin {
 		self::verify_request( self::ACTION_REFRESH );
 		CRAI_API::get_status( true );
 		self::redirect_with_notice( 'info', __( 'Status refreshed.', 'chat-radar-ai-crawler-tracking' ) );
+	}
+
+	/**
+	 * Retry a failed claim now, or connect a dashboard zip whose activation
+	 * step did not run. Explicit admin action, so the backoff does not apply.
+	 *
+	 * @return void
+	 */
+	public static function handle_claim_retry() {
+		self::verify_request( self::ACTION_CLAIM );
+		CRAI_Claim::attempt();
+		wp_safe_redirect( self::page_url() );
+		exit;
+	}
+
+	/**
+	 * Claim result notice, on the Plugins screen and this plugin's page only.
+	 * Connected and "used or expired" show once. The other two last while
+	 * crai-config.json is present.
+	 *
+	 * @return void
+	 */
+	public static function claim_notice() {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
+		$screen = get_current_screen();
+		if ( ! $screen || ! in_array( $screen->id, array( 'plugins', 'plugins-network', self::$hook_suffix ), true ) ) {
+			return;
+		}
+
+		$state  = CRAI_Claim::state();
+		$status = $state['status'];
+		$config = CRAI_Settings::get_config();
+		$brand  = CRAI_Settings::brand();
+		$button = '';
+		$type   = 'warning';
+
+		switch ( $status ) {
+			case CRAI_Claim::STATUS_CONNECTED:
+				$type    = 'success';
+				$message = sprintf(
+					/* translators: %s: brand name. */
+					__( 'Connected to %s. AI crawler visits on this site are now tracked.', 'chat-radar-ai-crawler-tracking' ),
+					$brand['name']
+				);
+				CRAI_Claim::clear_state();
+				break;
+
+			case CRAI_Claim::STATUS_GONE:
+				$type    = 'error';
+				$message = __( 'This download has already been used or has expired. Download a new zip from your dashboard, or paste an ingest key under Settings → AI Crawler Tracking.', 'chat-radar-ai-crawler-tracking' );
+				CRAI_Claim::clear_state();
+				break;
+
+			case CRAI_Claim::STATUS_WRONG_HOST:
+				if ( ! $config ) {
+					CRAI_Claim::clear_state();
+					return;
+				}
+				$type    = 'error';
+				$message = '' !== $config['hostname']
+					? sprintf(
+						/* translators: 1: hostname the zip was made for, 2: this site's hostname. */
+						__( 'This zip was made for another site (%1$s), and this site is %2$s. Download the zip for this site from your dashboard, or paste an ingest key under Settings → AI Crawler Tracking.', 'chat-radar-ai-crawler-tracking' ),
+						$config['hostname'],
+						CRAI_Settings::site_host()
+					)
+					: __( 'This zip was made for another site. Download the zip for this site from your dashboard, or paste an ingest key under Settings → AI Crawler Tracking.', 'chat-radar-ai-crawler-tracking' );
+				break;
+
+			case CRAI_Claim::STATUS_RETRY:
+				if ( ! $config ) {
+					CRAI_Claim::clear_state();
+					return;
+				}
+				$message = sprintf(
+					/* translators: %s: brand name. */
+					__( 'This site could not reach %s to finish connecting. It will try again automatically, or you can retry now.', 'chat-radar-ai-crawler-tracking' ),
+					$brand['name']
+				);
+				$button  = __( 'Retry', 'chat-radar-ai-crawler-tracking' );
+				break;
+
+			default:
+				if ( ! $config || CRAI_Settings::has_key() ) {
+					return;
+				}
+				$type    = 'info';
+				$message = sprintf(
+					/* translators: %s: brand name. */
+					__( 'This copy of the plugin was downloaded from your %s dashboard and is not connected yet.', 'chat-radar-ai-crawler-tracking' ),
+					$brand['name']
+				);
+				$button  = __( 'Connect', 'chat-radar-ai-crawler-tracking' );
+		}
+		?>
+		<div class="notice notice-<?php echo esc_attr( $type ); ?>">
+			<p><?php echo esc_html( $message ); ?></p>
+			<?php if ( '' !== $button ) : ?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_CLAIM ); ?>" />
+					<?php wp_nonce_field( self::ACTION_CLAIM ); ?>
+					<p><button type="submit" class="button button-secondary"><?php echo esc_html( $button ); ?></button></p>
+				</form>
+			<?php endif; ?>
+		</div>
+		<?php
 	}
 
 	/**
@@ -357,8 +469,6 @@ final class CRAI_Admin {
 		$brand     = CRAI_Settings::brand();
 		$key       = CRAI_Settings::get_key();
 		$has_key   = '' !== $key;
-		$config    = CRAI_Settings::get_config();
-		$prefill   = ( ! $has_key && $config ) ? $config['ingest_key'] : '';
 		$site_host = CRAI_Settings::site_host();
 		$status    = CRAI_API::get_status();
 		$pill      = self::pill( $status['state'] );
@@ -388,29 +498,6 @@ final class CRAI_Admin {
 				</div>
 			<?php endif; ?>
 
-			<?php if ( '' !== $prefill ) : ?>
-				<div class="notice notice-info">
-					<p><strong><?php esc_html_e( 'Your key is pre-filled — click Save to start tracking.', 'chat-radar-ai-crawler-tracking' ); ?></strong>
-					<?php esc_html_e( 'Nothing is sent until you save.', 'chat-radar-ai-crawler-tracking' ); ?></p>
-				</div>
-				<?php if ( '' !== $config['hostname'] && $config['hostname'] !== $site_host && 'www.' . $config['hostname'] !== $site_host && 'www.' . $site_host !== $config['hostname'] ) : ?>
-					<div class="notice notice-warning">
-						<p>
-							<?php
-							echo esc_html(
-								sprintf(
-									/* translators: 1: hostname in the downloaded configuration, 2: this site's hostname. */
-									__( 'This download was prepared for %1$s, but this site is %2$s. Tracking only works for hostnames set up in your dashboard.', 'chat-radar-ai-crawler-tracking' ),
-									$config['hostname'],
-									$site_host
-								)
-							);
-							?>
-						</p>
-					</div>
-				<?php endif; ?>
-			<?php endif; ?>
-
 			<p class="crai-intro">
 				<?php
 				echo esc_html(
@@ -424,7 +511,7 @@ final class CRAI_Admin {
 			</p>
 			<p class="crai-requirement">
 				<strong><?php esc_html_e( 'Requires a Chat Radar or Dental Mentions account.', 'chat-radar-ai-crawler-tracking' ); ?></strong>
-				<?php esc_html_e( 'Copy your ingest key from the Crawler Tracking section of your dashboard settings. Tracking stays off, and nothing is sent anywhere, until you save a key.', 'chat-radar-ai-crawler-tracking' ); ?>
+				<?php esc_html_e( 'Copy your ingest key from the Crawler Tracking section of your dashboard settings. A copy from the plugin directory sends nothing until you save a key. A zip downloaded from your dashboard connects when it is activated.', 'chat-radar-ai-crawler-tracking' ); ?>
 			</p>
 
 			<div class="crai-grid">
@@ -460,7 +547,7 @@ final class CRAI_Admin {
 										class="regular-text code"
 										id="crai_ingest_key"
 										name="crai_ingest_key"
-										value="<?php echo esc_attr( $prefill ); ?>"
+										value=""
 										placeholder="<?php echo esc_attr( $has_key ? CRAI_Settings::mask_key( $key ) : 'crt_…' ); ?>"
 										autocomplete="off"
 										spellcheck="false"
