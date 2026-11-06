@@ -244,6 +244,7 @@ final class CRAI_API {
 		}
 
 		CRAI_Settings::remember_brand( $data );
+		CRAI_Settings::remember_ingest_base( $data );
 
 		$state = isset( $data['status'] ) && is_string( $data['status'] ) ? $data['status'] : '';
 		if ( ! in_array( $state, array( 'pending', 'verified', 'error', 'disabled' ), true ) ) {

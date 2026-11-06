@@ -4,7 +4,12 @@
 // network beyond localhost.
 //
 //   MOCK_KEY=crt_... MOCK_HOST=localhost MOCK_LOG=/path/log.jsonl \
-//   MOCK_BRAND="Chat Radar" node tests/mock-server.mjs [port]
+//   MOCK_BRAND="Chat Radar" MOCK_TLS_CERT=cert.pem MOCK_TLS_KEY=key.pem \
+//   node tests/mock-server.mjs [port]
+//
+// With the two TLS variables set, the same routes are also served over https
+// on MOCK_TLS_PORT (default 8900), so tests can prove traffic moves to an
+// https host returned by the service. Each log entry records its listener.
 //
 // Point the test site at it in wp-config.php:
 //   define( 'CRAI_INGEST_BASE', 'http://localhost:8899' );
@@ -15,20 +20,26 @@
 //   POST /plugin                                  event (401 bad key, 403 other host)
 //   GET  /api/crawler-tracking/plugin/status      status (pending until a test event)
 //   GET  /__log                                   everything received so far
-//   POST /__reset                                 clear log and state
+//   POST /__reset                                 clear log, state and config
+//   POST /__config                                set config, e.g. {"ingest_base":"https://localhost:8900"}
 
 import { createServer } from 'node:http';
-import { appendFileSync } from 'node:fs';
+import { createServer as createTlsServer } from 'node:https';
+import { appendFileSync, readFileSync } from 'node:fs';
 
 const port = Number(process.argv[2] || process.env.MOCK_PORT || 8899);
 const validKey = process.env.MOCK_KEY || '';
 const coveredHost = (process.env.MOCK_HOST || 'localhost').toLowerCase();
 const logFile = process.env.MOCK_LOG || '';
 const brandName = process.env.MOCK_BRAND || 'Chat Radar';
+const tlsPort = Number(process.env.MOCK_TLS_PORT || 8900);
+
+const defaultConfig = () => ({ ingest_base: null, brand_name: brandName, status: null });
 
 let received = [];
 let lastTestAt = null;
 let lastVisitAt = null;
+let config = defaultConfig();
 
 const bots = {
 	version: '2026-11-04.1',
@@ -61,7 +72,7 @@ function send(res, code, body) {
 	res.end(JSON.stringify(body));
 }
 
-const server = createServer((req, res) => {
+const handler = (listener) => (req, res) => {
 	const url = new URL(req.url, `http://localhost:${port}`);
 	let raw = '';
 	req.on('data', (chunk) => {
@@ -71,7 +82,7 @@ const server = createServer((req, res) => {
 		const key = req.headers['x-chatradar-key'] || '';
 
 		if (req.method === 'GET' && url.pathname === '/bots.json') {
-			record({ route: 'bots.json', method: 'GET', ua: req.headers['user-agent'] || '' });
+			record({ route: 'bots.json', listener, method: 'GET', ua: req.headers['user-agent'] || '' });
 			return send(res, 200, bots);
 		}
 
@@ -84,6 +95,7 @@ const server = createServer((req, res) => {
 			}
 			record({
 				route: 'plugin',
+				listener,
 				method: 'POST',
 				key_ok: key === validKey,
 				content_type: req.headers['content-type'] || '',
@@ -106,7 +118,7 @@ const server = createServer((req, res) => {
 
 		if (req.method === 'GET' && url.pathname === '/api/crawler-tracking/plugin/status') {
 			const host = (url.searchParams.get('host') || '').toLowerCase();
-			record({ route: 'status', method: 'GET', key_ok: key === validKey, host });
+			record({ route: 'status', listener, method: 'GET', key_ok: key === validKey, host });
 			if (key !== validKey) {
 				return send(res, 401, { ok: false, error: 'invalid_key' });
 			}
@@ -120,10 +132,11 @@ const server = createServer((req, res) => {
 				status: lastTestAt ? 'verified' : 'pending',
 				last_test_at: lastTestAt,
 				last_visit_at: lastVisitAt,
-				brand_name: brandName,
+				brand_name: config.brand_name,
 				brand_url: 'https://chatradar.ai',
 				support_email: 'hello@chatradar.ai',
 				dashboard_url: 'https://business.chatradar.ai/dashboard/settings?tab=crawler-tracking',
+				...(config.ingest_base ? { ingest_base: config.ingest_base } : {}),
 			});
 		}
 
@@ -134,13 +147,25 @@ const server = createServer((req, res) => {
 			received = [];
 			lastTestAt = null;
 			lastVisitAt = null;
+			config = defaultConfig();
 			return send(res, 200, { ok: true });
+		}
+		if (req.method === 'POST' && url.pathname === '/__config') {
+			config = { ...config, ...JSON.parse(raw || '{}') };
+			return send(res, 200, config);
 		}
 
 		return send(res, 404, { ok: false, error: 'not_found' });
 	});
-});
+};
 
-server.listen(port, 'localhost', () => {
+createServer(handler('http')).listen(port, 'localhost', () => {
 	console.log(`mock listening on http://localhost:${port} (covered host ${coveredHost})`);
 });
+
+if (process.env.MOCK_TLS_CERT && process.env.MOCK_TLS_KEY) {
+	const tls = { cert: readFileSync(process.env.MOCK_TLS_CERT), key: readFileSync(process.env.MOCK_TLS_KEY) };
+	createTlsServer(tls, handler('tls')).listen(tlsPort, 'localhost', () => {
+		console.log(`mock listening on https://localhost:${tlsPort}`);
+	});
+}

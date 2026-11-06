@@ -3,16 +3,28 @@
 // tests/mock-server.mjs. Refuses to talk to anything but localhost.
 //
 //   SITE=http://localhost:8881 MOCK=http://localhost:8899 \
-//   CRAI_TEST_KEY=crt_... ADMIN_COOKIE='name=value; name2=value2' \
-//   node tests/e2e.mjs
+//   SITE_DIR=/path/to/testsite CRAI_TEST_KEY=crt_... node tests/e2e.mjs
 //
-// The test site must define CRAI_INGEST_BASE and CRAI_API_BASE pointing at
-// the mock, and must start with no ingest key saved.
+// Test site requirements (wp-config.php):
+// - CRAI_API_BASE points at the mock unless SITE_DIR/_e2e/no-api-constant exists.
+// - CRAI_INGEST_BASE points at the mock unless SITE_DIR/_e2e/no-ingest-constant
+//   exists.
+// - WP_HTTP_BLOCK_EXTERNAL is true with WP_ACCESSIBLE_HOSTS = localhost, so a
+//   bug can never reach a real host.
+// The mock must also serve TLS on port 8900 with a self-signed certificate;
+// tests/fixtures/crai-test-tls.php is copied into mu-plugins for the run to
+// accept it. Admin requests use a session generated through WP-CLI.
 
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SITE_DIR = process.env.SITE_DIR || '';
 const SITE = process.env.SITE || 'http://localhost:8881';
 const MOCK = process.env.MOCK || 'http://localhost:8899';
 const KEY = process.env.CRAI_TEST_KEY || '';
-const ADMIN_COOKIE = process.env.ADMIN_COOKIE || '';
+const TLS_BASE = 'https://localhost:8900';
 
 const GPTBOT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot';
 const CLAUDEBOT = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)';
@@ -26,10 +38,43 @@ for (const base of [SITE, MOCK]) {
 		process.exit(2);
 	}
 }
-if (!/^crt_[A-Za-z0-9_-]{43}$/.test(KEY) || !ADMIN_COOKIE) {
-	console.error('CRAI_TEST_KEY and ADMIN_COOKIE are required.');
+if (!/^crt_[A-Za-z0-9_-]{43}$/.test(KEY) || !SITE_DIR) {
+	console.error('CRAI_TEST_KEY and SITE_DIR are required.');
 	process.exit(2);
 }
+
+function wp(...args) {
+	return execFileSync('wp', args, {
+		cwd: SITE_DIR,
+		encoding: 'utf8',
+		env: { ...process.env, WP_CLI_PHP_ARGS: '-d error_reporting=24575 -d display_errors=0' },
+		stdio: ['ignore', 'pipe', 'ignore'],
+	}).trim();
+}
+// Prints between markers so WP-CLI's own PHP noise cannot be mistaken for output.
+function wpEval(code) {
+	const out = wp('eval', `echo "<<<"; ${code}; echo ">>>";`);
+	return (out.match(/<<<([\s\S]*)>>>/) || [])[1] ?? '';
+}
+const flag = (name) => join(SITE_DIR, '_e2e', name);
+function setFlag(name, on) {
+	if (on) writeFileSync(flag(name), '');
+	else rmSync(flag(name), { force: true });
+}
+const MU_FIXTURE = join(SITE_DIR, 'wp-content', 'mu-plugins', 'crai-test-tls.php');
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'crai-test-tls.php'), MU_FIXTURE);
+
+const ADMIN_COOKIE = wpEval(
+	'$u=get_user_by("login","crai_admin"); $e=time()+3600; echo AUTH_COOKIE."=".wp_generate_auth_cookie($u->ID,$e,"auth")."; ".LOGGED_IN_COOKIE."=".wp_generate_auth_cookie($u->ID,$e,"logged_in")',
+);
+
+// Clean slate: no key and nothing learned from the service.
+function resetPluginState() {
+	wpEval('foreach(array("crai_ingest_key","crai_brand","crai_endpoints","crai_bots") as $o){delete_option($o);} delete_transient("crai_status")');
+}
+setFlag('no-ingest-constant', false);
+setFlag('no-api-constant', false);
+resetPluginState();
 
 const results = [];
 function check(name, ok, detail = '') {
@@ -45,6 +90,9 @@ async function mockLog() {
 }
 async function mockReset() {
 	await fetch(`${MOCK}/__reset`, { method: 'POST' });
+}
+async function mockConfig(values) {
+	await fetch(`${MOCK}/__config`, { method: 'POST', body: JSON.stringify(values) });
 }
 async function pluginPosts() {
 	return (await mockLog()).filter((e) => e.route === 'plugin');
@@ -199,6 +247,46 @@ page = await settingsHtml();
 check('settings page pill reads Connected', page.html.includes('crai-pill--ok') && page.html.includes('Connected'));
 check('local hits table lists GPTBot', /<td>GPTBot<\/td>/.test(page.html));
 check('View in dashboard link (https) is shown', page.html.includes('https://business.chatradar.ai/dashboard/settings?tab=crawler-tracking'));
+
+// 12. Ingest host by brand: a status response moves events to the returned host.
+const endpoint = () => wpEval('echo CRAI_Settings::ingest_base()');
+const savedIngest = () => wpEval('$e=get_option("crai_endpoints"); echo is_array($e) && isset($e["ingest_base"]) ? $e["ingest_base"] : ""');
+const refreshStatus = () => wpEval('CRAI_API::get_status(true)');
+
+resetPluginState();
+setFlag('no-ingest-constant', true);
+check('default ingest host is ingest.chatradar.ai', endpoint() === 'https://ingest.chatradar.ai', endpoint());
+
+await mockReset();
+wpEval(`CRAI_Settings::save_key(${JSON.stringify(KEY)})`);
+await mockConfig({ ingest_base: TLS_BASE });
+refreshStatus();
+check('status ingest_base is saved in crai_endpoints', savedIngest() === TLS_BASE, savedIngest());
+check('saved host wins over the default', endpoint() === TLS_BASE, endpoint());
+await hit('/', GPTBOT);
+posts = await pluginPosts();
+check('event goes to the host the status returned', posts.length === 1 && posts[0].listener === 'tls', posts.map((p) => p.listener).join(',') || 'none');
+check('event on the moved host carries the key', posts.length === 1 && posts[0].key_ok);
+
+await mockReset();
+wp('cron', 'event', 'run', 'crai_refresh_bots');
+const botsFetch = (await mockLog()).filter((e) => e.route === 'bots.json');
+check('bots.json refresh uses the returned host', botsFetch.length === 1 && botsFetch[0].listener === 'tls', botsFetch.map((b) => b.listener).join(',') || 'none');
+
+await mockReset();
+await mockConfig({ ingest_base: 'http://localhost:8899' });
+refreshStatus();
+check('http ingest_base from status is ignored', savedIngest() === TLS_BASE, savedIngest());
+
+setFlag('no-ingest-constant', false);
+await mockReset();
+await hit('/', GPTBOT);
+posts = await pluginPosts();
+check('CRAI_INGEST_BASE constant still beats the saved host', endpoint() === MOCK && posts.length === 1 && posts[0].listener === 'http', `${endpoint()} ${posts.map((p) => p.listener).join(',')}`);
+
+resetPluginState();
+await mockReset();
+rmSync(MU_FIXTURE, { force: true });
 
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

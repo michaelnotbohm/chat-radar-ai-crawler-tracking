@@ -18,7 +18,7 @@ final class CRAI_Settings {
 	const OPTION_ENDPOINTS = 'crai_endpoints';
 	const OPTION_BRAND     = 'crai_brand';
 
-	const DEFAULT_INGEST_BASE = 'https://askable-crawler-ingest.askabledev.workers.dev';
+	const DEFAULT_INGEST_BASE = 'https://ingest.chatradar.ai';
 	const DEFAULT_API_BASE    = 'https://business.chatradar.ai';
 
 	const DEFAULT_BRAND_NAME    = 'Chat Radar';
@@ -84,6 +84,7 @@ final class CRAI_Settings {
 	public static function forget_key() {
 		delete_option( self::OPTION_KEY );
 		delete_option( self::OPTION_BRAND );
+		delete_option( self::OPTION_ENDPOINTS );
 		delete_transient( CRAI_API::STATUS_TRANSIENT );
 	}
 
@@ -210,8 +211,39 @@ final class CRAI_Settings {
 			}
 		}
 		if ( $endpoints ) {
-			update_option( self::OPTION_ENDPOINTS, $endpoints, false );
+			self::save_endpoints( $endpoints );
 		}
+	}
+
+	/**
+	 * Save the ingest host returned by the service, so later events and the
+	 * bots.json refresh use the account's own host. Ignored unless it is a
+	 * well-formed https URL. A CRAI_INGEST_BASE constant still takes priority
+	 * when the base is resolved.
+	 *
+	 * @param array $data Decoded service response.
+	 * @return void
+	 */
+	public static function remember_ingest_base( $data ) {
+		if ( empty( $data['ingest_base'] ) || ! is_string( $data['ingest_base'] ) ) {
+			return;
+		}
+		$base = self::normalize_base( $data['ingest_base'], false );
+		if ( '' !== $base ) {
+			self::save_endpoints( array( 'ingest_base' => $base ) );
+		}
+	}
+
+	/**
+	 * Merge values into the saved endpoints (autoload off).
+	 *
+	 * @param array $endpoints Validated endpoints, keyed by field.
+	 * @return void
+	 */
+	private static function save_endpoints( $endpoints ) {
+		$saved = get_option( self::OPTION_ENDPOINTS, array() );
+		$saved = is_array( $saved ) ? $saved : array();
+		update_option( self::OPTION_ENDPOINTS, array_merge( $saved, $endpoints ), false );
 	}
 
 	/**

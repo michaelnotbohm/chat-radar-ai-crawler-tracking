@@ -54,6 +54,18 @@ where the brief or the API contract left a choice open. Not shipped in the zip.
 - **Outgoing user agent** = `ChatRadarAICrawlerTracking/<version>` instead of
   WordPress's default, which would include the site URL.
 
+## Ingest host by brand
+
+- The default ingest base is `https://ingest.chatradar.ai`. The status response
+  may return `ingest_base` (for example `https://ingest.dentalmentions.com`);
+  when it is a well-formed https URL it is merged into `crai_endpoints`, so
+  later events and the bots.json refresh use it. A non-https value is ignored.
+- Precedence is unchanged: constant > saved > config file > default.
+- "Remove key" now also deletes `crai_endpoints`, so a later key for another
+  brand does not start on the previous account's host.
+- The ingest key goes to whichever https host the service names. That is
+  inherent in the contract and relies on the status response being trusted.
+
 ## Storage
 
 - Options (all autoload off): `crai_ingest_key`, `crai_bots`, `crai_brand`,
