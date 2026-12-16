@@ -50,8 +50,6 @@ final class CRAI_Plugin {
 			add_action( 'init', array( 'CRAI_Tracker', 'maybe_track' ), 1 );
 		}
 
-		add_action( 'init', array( __CLASS__, 'load_textdomain' ) );
-
 		add_action( self::CRON_REFRESH_BOTS, array( 'CRAI_Bots', 'refresh' ) );
 		add_action( self::CRON_PRUNE, array( 'CRAI_Visits', 'prune' ) );
 
@@ -61,17 +59,6 @@ final class CRAI_Plugin {
 			add_action( 'admin_init', array( __CLASS__, 'maybe_upgrade' ) );
 			add_action( 'admin_init', array( 'CRAI_Claim', 'admin_tick' ) );
 		}
-	}
-
-	/**
-	 * Load bundled translations. WordPress.org language packs take priority
-	 * when present; the bundled languages/ folder covers the in-app zip.
-	 *
-	 * @return void
-	 */
-	public static function load_textdomain() {
-		// phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- The same build ships outside WordPress.org (in-app zip), where language packs are not delivered automatically.
-		load_plugin_textdomain( 'chat-radar-ai-crawler-tracking', false, dirname( plugin_basename( CRAI_FILE ) ) . '/languages' );
 	}
 
 	/**

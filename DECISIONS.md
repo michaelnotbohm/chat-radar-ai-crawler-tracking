@@ -152,10 +152,11 @@ holds a single-use `crc_` claim token and never a key.
 
 ## i18n
 
-- `load_plugin_textdomain()` is required by the brief (the in-app zip does not
-  get WordPress.org language packs) but Plugin Check flags it as discouraged
-  (warning `PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound`).
-  Kept with a justified `phpcs:ignore` so Plugin Check reports zero warnings.
+- No `load_plugin_textdomain()` call. The wordpress.org review (Nov 11 2026)
+  asked for it to be removed: `Requires at least` is 5.8 and the plugin is
+  directory-hosted, so WordPress loads its translations itself. The plugin
+  ships only `languages/*.pot` and no `.mo` files, so the in-app zip loses
+  nothing. (It was first kept behind a `phpcs:ignore`.)
 
 ## Direct DB queries
 
